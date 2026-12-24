@@ -37,6 +37,135 @@ pub fn preflop_tier(hole: &[Card]) -> PreflopTier {
     }
 }
 
+/// A stable hash of a set of cards, used to seed the Monte Carlo
+/// samplers below: a given (hole, board) always yields the same
+/// equity, so a displayed value never jitters between recomputes.
+fn cards_seed(cards: &[Card]) -> u32 {
+    let mut sorted: Vec<Card> = cards.to_vec();
+    sorted.sort_unstable();
+    let mut h: u32 = 0x811c_9dc5;
+    for c in sorted {
+        h ^= c as u32 + 1;
+        h = h.wrapping_mul(0x0100_0193);
+    }
+    h
+}
+
+/// Equity of `hole` against one uniformly random opposing hand
+/// (standard equity-vs-random: the opponent's cards are sampled
+/// uniformly, with no range weighting and no knowledge of any actual
+/// hand). Deterministic for a given (hole, board).
+pub fn equity_vs_random(hole: &[Card], board: &[Card], samples: usize) -> f64 {
+    let mut seed_cards: Vec<Card> = hole.to_vec();
+    seed_cards.extend_from_slice(board);
+    let mut rng = Rng::new(cards_seed(&seed_cards));
+    estimate_equity(hole, board, 1, 0.0, &mut rng, samples).0
+}
+
+/// Hero's share of the pot (1 = win, 0.5 = tie, 0 = loss) once the
+/// board is complete.
+fn showdown_share(hero: &[Card], villain: &[Card], board: &[Card]) -> f64 {
+    let mut hero_cards: Vec<Card> = Vec::with_capacity(7);
+    hero_cards.extend_from_slice(hero);
+    hero_cards.extend_from_slice(board);
+    let mut villain_cards: Vec<Card> = Vec::with_capacity(7);
+    villain_cards.extend_from_slice(villain);
+    villain_cards.extend_from_slice(board);
+    match evaluate(&hero_cards).cmp(&evaluate(&villain_cards)) {
+        std::cmp::Ordering::Greater => 1.0,
+        std::cmp::Ordering::Equal => 0.5,
+        std::cmp::Ordering::Less => 0.0,
+    }
+}
+
+/// Binomial coefficient, exact for the small values used here.
+fn n_choose_k(n: usize, k: usize) -> u64 {
+    if k > n {
+        return 0;
+    }
+    let k = k.min(n - k);
+    let mut result: u64 = 1;
+    for i in 0..k {
+        result = result * (n - i) as u64 / (i + 1) as u64;
+    }
+    result
+}
+
+/// Above this many remaining-board combinations, `equity_vs_hand`
+/// samples instead of enumerating. The flop (990) and turn (44)
+/// cases stay exact.
+const EXACT_ENUM_LIMIT: u64 = 4096;
+
+/// Equity of `hero` against the known `villain` hand, over the
+/// unknown remainder of the board. Exact enumeration when the
+/// remaining combinations are few (always on the turn and river,
+/// usually on the flop); otherwise a Monte Carlo sample seeded from
+/// the cards, so repeated calls for the same spot agree exactly.
+/// The villain's equity is `1.0 - equity_vs_hand(...)`.
+pub fn equity_vs_hand(hero: &[Card], villain: &[Card], board: &[Card], samples: usize) -> f64 {
+    let mut known = [false; 52];
+    for &c in hero.iter().chain(villain.iter()).chain(board.iter()) {
+        known[c as usize] = true;
+    }
+    let deck: Vec<Card> = (0..52).filter(|&c| !known[c as usize]).collect();
+    let need = 5 - board.len();
+    if need == 0 {
+        return showdown_share(hero, villain, board);
+    }
+    if n_choose_k(deck.len(), need) <= EXACT_ENUM_LIMIT {
+        // Enumerate every completion of the board exactly.
+        let n = deck.len();
+        let mut idx: Vec<usize> = (0..need).collect();
+        let mut total = 0.0f64;
+        let mut count = 0u64;
+        'outer: loop {
+            let mut full: Vec<Card> = Vec::with_capacity(5);
+            full.extend_from_slice(board);
+            for &i in &idx {
+                full.push(deck[i]);
+            }
+            total += showdown_share(hero, villain, &full);
+            count += 1;
+            // Advance to the next combination of indices.
+            let mut i = need;
+            loop {
+                if i == 0 {
+                    break 'outer;
+                }
+                i -= 1;
+                if idx[i] < n - need + i {
+                    idx[i] += 1;
+                    for j in (i + 1)..need {
+                        idx[j] = idx[j - 1] + 1;
+                    }
+                    break;
+                }
+            }
+        }
+        return total / count as f64;
+    }
+    // Monte Carlo over the remaining board cards, seeded from all
+    // the known cards so the result is stable for this exact spot.
+    let mut seed_cards: Vec<Card> = Vec::with_capacity(hero.len() + villain.len() + board.len());
+    seed_cards.extend_from_slice(hero);
+    seed_cards.extend_from_slice(villain);
+    seed_cards.extend_from_slice(board);
+    let mut rng = Rng::new(cards_seed(&seed_cards));
+    let mut deck = deck;
+    let mut total = 0.0f64;
+    for _ in 0..samples {
+        for i in 0..need {
+            let j = i + rng.below(deck.len() - i);
+            deck.swap(i, j);
+        }
+        let mut full: Vec<Card> = Vec::with_capacity(5);
+        full.extend_from_slice(board);
+        full.extend_from_slice(&deck[..need]);
+        total += showdown_share(hero, villain, &full);
+    }
+    total / samples.max(1) as f64
+}
+
 /// Estimate equity by sampling the unknown cards.
 ///
 /// With several opponents the hero must beat (or tie) every sampled
