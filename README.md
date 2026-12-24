@@ -33,6 +33,15 @@ and when either stack drops below the big blind it is topped back up to
   Short synthesized sound effects (deal, card flip, chips, win) play
   along; Y toggles them on/off.
 
+## Version notes
+
+- **0.1.1** — the web version's presentation: dealing, card-flip
+  and chip-flight animations, the pot pile, seat action labels,
+  staged all-in runouts, the showdown flip with the winner's best
+  five highlighted, and synthesized sound effects (Y toggles mute).
+- **0.1.0** — first build: heads-up play against the AI, raise
+  presets, auto-rebuy.
+
 ## Controls
 
 Input goes through [gizlet-device-input](https://github.com/gizlet/device-input)
