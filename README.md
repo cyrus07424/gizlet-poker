@@ -22,6 +22,10 @@ and when either stack drops below the big blind it is topped back up to
   raises and the occasional bluff, tuned by how you have played so far.
 - Your current hand strength is always shown under your cards. Tens
   are shown as "10", never "T".
+- A win-rate badge by your cards shows your equity against a
+  random hand on every street. At showdown both seats get a badge
+  computed against the actual hands, updating as each card of a
+  staged all-in runout lands.
 - All-in runouts and showdowns reveal the AI's cards; after a short
   pause the next hand is dealt automatically.
 - The table is presented like the web version: hole cards are dealt
@@ -35,6 +39,10 @@ and when either stack drops below the big blind it is topped back up to
 
 ## Version notes
 
+- **0.1.2** — win-rate badges: your equity against a random hand
+  on every street while a hand is live, and both seats' equity
+  against the actual hands at showdown, tracking each staged
+  runout card as it lands.
 - **0.1.1** — the web version's presentation: dealing, card-flip
   and chip-flight animations, the pot pile, seat action labels,
   staged all-in runouts, the showdown flip with the winner's best
