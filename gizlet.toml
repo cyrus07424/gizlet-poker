@@ -5,11 +5,14 @@ kind = "app"
 category = "game"
 subcategories = ["strategy"]
 description = "Heads-up Texas Hold'em against one AI opponent. You are seated the moment it starts: no menus, no setup, and busted stacks are topped back up automatically."
-descriptions = { ja = "AIと1対1で対戦するテキサスホールデム。起動したら即着席、設定やメニューはなし。チップが尽きても自動でリバイされるので、ずっと遊べます。" }
+descriptions = { ja = "AIと1対1で対戦するテキサスホールデム。起動したら即着席、設定やメニューはなし。チップが尽きても自動でリバイされるので、ずっと遊べます。", "zh-CN" = "与AI一对一的德州扑克对决。启动即入座，没有菜单和设置；筹码不足时自动买入，可以一直玩下去。" }
 color = "#1E6B34"
 license = "MIT"
 runtime = 1
 icon = "store/icon.png"
+cover = "store/cover.png"
+screenshots = ["store/screenshot-1.png", "store/screenshot-2.png", "store/screenshot-3.png", "store/screenshot-4.png", "store/screenshot-5.png"]
+about = { en = "store/about.md", ja = "store/about.ja.md", "zh-CN" = "store/about.zh-CN.md" }
 
 [[controls]]
 button = "dpad"
@@ -22,6 +25,10 @@ action = "Confirm / act"
 [[controls]]
 button = "b"
 action = "Back"
+
+[[controls]]
+button = "y"
+action = "Toggle sound on/off"
 
 [[packages]]
 target = "aarch64-unknown-linux-gnu"
