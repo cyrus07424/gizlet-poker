@@ -24,6 +24,9 @@ use poker_core::game::{Action, ActionEvent, ActionKind, Game, Street, AI, BIG_BL
 use raylib_sys::Color;
 use rayui::prelude::*;
 
+mod sfx;
+use sfx::{SfxKind, SfxPlayer};
+
 // ---------------------------------------------------------------------------
 // Language (GIZLET_LANG: Japanese when it starts with "ja", else English)
 // ---------------------------------------------------------------------------
@@ -71,6 +74,9 @@ struct Texts {
     call_l: &'static str,
     raise_l: &'static str,
     all_in_l: &'static str,
+    sound_on: &'static str,
+    sound_off: &'static str,
+    sound_hint: &'static str,
 }
 
 const EN: Texts = Texts {
@@ -99,6 +105,9 @@ const EN: Texts = Texts {
     call_l: "CALL",
     raise_l: "RAISE",
     all_in_l: "ALL-IN",
+    sound_on: "Sound: on",
+    sound_off: "Sound: off",
+    sound_hint: "Sound on/off",
 };
 
 const JA: Texts = Texts {
@@ -127,6 +136,9 @@ const JA: Texts = Texts {
     call_l: "コール",
     raise_l: "レイズ",
     all_in_l: "オールイン",
+    sound_on: "サウンド: オン",
+    sound_off: "サウンド: オフ",
+    sound_hint: "サウンド オン/オフ",
 };
 
 // ---------------------------------------------------------------------------
@@ -200,9 +212,16 @@ struct Fx {
     end_pot: i32,
     pot_until: f64,
     flight_seq: u32,
+    /// Sound effects queued for absolute times, fired by tick().
+    sounds: Vec<(f64, SfxKind)>,
 }
 
 impl Fx {
+    /// Queue a sound effect for an absolute time.
+    fn queue_snd(&mut self, kind: SfxKind, at: f64) {
+        self.sounds.push((at, kind));
+    }
+
     /// True while any timed effect still needs frames drawn.
     fn animating(&self, now: f64) -> bool {
         if let Some(d) = self.deal_at {
@@ -317,6 +336,9 @@ struct PokerApp {
     mode: Mode,
     lang: Lang,
     notice: String,
+    notice_until: f64,
+    muted: bool,
+    sfx: SfxPlayer,
     fx: Fx,
     prev: Prev,
     now: f64,
@@ -331,6 +353,7 @@ enum Msg {
     RaiseTo(i32),
     CancelRaise,
     Back,
+    ToggleMute,
 }
 
 impl PokerApp {
@@ -354,6 +377,9 @@ impl PokerApp {
             mode: Mode::Play,
             lang: Lang::from_env(),
             notice: String::new(),
+            notice_until: 0.0,
+            muted: false,
+            sfx: SfxPlayer::new(),
             fx: Fx::default(),
             prev: Prev::default(),
             now: 0.0,
@@ -447,6 +473,7 @@ impl PokerApp {
         if hand_number != self.prev.hand && hand_number > 0 {
             self.fx = Fx::default();
             self.fx.deal_at = Some(now);
+            self.fx.queue_snd(SfxKind::Deal, now);
             self.prev.board_len = 0;
             self.prev.pot = 0;
             // The blinds fly in once the cards are out.
@@ -465,6 +492,7 @@ impl PokerApp {
                 now + 0.72,
                 bet_chip_count(BIG_BLIND),
             );
+            self.fx.queue_snd(SfxKind::Chip, now + 0.55);
             if let Some(ev) = last_action {
                 self.prev.last_action_id = ev.id;
             }
@@ -492,6 +520,7 @@ impl PokerApp {
                             now,
                             bet_chip_count(ev.amount),
                         );
+                        self.fx.queue_snd(SfxKind::Chip, now);
                     }
                 }
             }
@@ -499,6 +528,7 @@ impl PokerApp {
 
         // 3. Board growth mid-hand: flip the new cards in, staggered.
         if in_progress && board_len > self.prev.board_len {
+            self.fx.queue_snd(SfxKind::Deal, now);
             for i in self.prev.board_len..board_len {
                 self.fx.board_reveal[i] = Some(now + (i - self.prev.board_len) as f64 * 0.12);
             }
@@ -519,11 +549,13 @@ impl PokerApp {
             let mut banner_at = now + 0.35;
             if result.showdown {
                 self.fx.ai_reveal_at = Some(now + 0.15);
+                self.fx.queue_snd(SfxKind::Flip, now + 0.15);
                 if from < board_len {
                     // All-in runout: stage the remaining board cards.
                     for i in from..board_len {
-                        self.fx.board_reveal[i] =
-                            Some(now + RUNOUT_FIRST + (i - from) as f64 * RUNOUT_STEP);
+                        let at = now + RUNOUT_FIRST + (i - from) as f64 * RUNOUT_STEP;
+                        self.fx.board_reveal[i] = Some(at);
+                        self.fx.queue_snd(SfxKind::Flip, at);
                     }
                     banner_at =
                         now + RUNOUT_FIRST + (board_len - from) as f64 * RUNOUT_STEP + 0.55;
@@ -551,9 +583,13 @@ impl PokerApp {
                 self.fx.highlight_at = Some(banner_at);
             }
             self.fx.banner_at = Some(banner_at);
+            if matches!(result.winner, Some(HUMAN) | None) {
+                self.fx.queue_snd(SfxKind::Win, banner_at);
+            }
             // The pot flies to whoever won it.
             let total: i32 = result.payouts.iter().sum();
             if total > 0 {
+                self.fx.queue_snd(SfxKind::Chip, banner_at);
                 for seat in 0..2 {
                     let pay = result.payouts[seat];
                     if pay > 0 {
@@ -589,6 +625,7 @@ impl PokerApp {
         self.mode = Mode::Play;
         if topped[HUMAN] {
             self.notice = self.texts().rebuy.to_string();
+            self.notice_until = f64::MAX;
         }
         self.observe(now);
     }
@@ -709,7 +746,7 @@ impl PokerApp {
     }
 
     fn notice_text(&self) -> String {
-        if !self.notice.is_empty() {
+        if !self.notice.is_empty() && self.now <= self.notice_until {
             return self.notice.clone();
         }
         let g = &self.game;
@@ -823,6 +860,7 @@ impl App for PokerApp {
                     self.action_row(),
                 ])
                 .gap(6.0)
+                .on_tertiary(Msg::ToggleMute, self.texts().sound_hint.to_string())
                 .fill(),
             )
             .on_back(Msg::Back)
@@ -848,6 +886,12 @@ impl App for PokerApp {
                     self.mode = Mode::Play;
                 }
             }
+            Msg::ToggleMute => {
+                self.muted = !self.muted;
+                let t = self.texts();
+                self.notice = if self.muted { t.sound_off } else { t.sound_on }.to_string();
+                self.notice_until = now + 2.0;
+            }
         }
     }
 
@@ -872,9 +916,26 @@ impl App for PokerApp {
                 return true;
             }
         }
+        // Fire the sound effects whose moment has come.
+        let mut i = 0;
+        while i < self.fx.sounds.len() {
+            if self.fx.sounds[i].0 <= now {
+                let kind = self.fx.sounds.remove(i).1;
+                if !self.muted {
+                    self.sfx.play(kind);
+                }
+            } else {
+                i += 1;
+            }
+        }
         // Retire chips that have landed.
         self.fx.flights.retain(|f| now < f.start + f.dur + 0.1);
         self.fx.animating(now)
+    }
+
+    /// rayui's interface blips follow the same mute as the game sounds.
+    fn sounds(&self) -> bool {
+        !self.muted
     }
 
     /// While it is the player's turn, the primary button colour
@@ -908,6 +969,7 @@ impl App for PokerApp {
                 t.ai, t.you, t.pot, t.hand, t.fold, t.check, t.call, t.raise, t.min, t.pot_raise,
                 t.all_in, t.cancel, t.ai_thinking, t.you_win, t.ai_wins, t.split_pot, t.ai_folded,
                 t.you_folded, t.rebuy, t.fold_l, t.check_l, t.call_l, t.raise_l, t.all_in_l,
+                t.sound_on, t.sound_off, t.sound_hint,
             ] {
                 seeds.push(s.to_string());
             }

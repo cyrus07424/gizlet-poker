@@ -24,6 +24,14 @@ and when either stack drops below the big blind it is topped back up to
   are shown as "10", never "T".
 - All-in runouts and showdowns reveal the AI's cards; after a short
   pause the next hand is dealt automatically.
+- The table is presented like the web version: hole cards are dealt
+  in one at a time, board cards flip over (an all-in runout deals
+  them out one by one), chips fly from the betting seat to the pot
+  and from the pot to the winner, a growing chip pile shows the pot,
+  every action is labelled at the seat (FOLD / CHECK / CALL / RAISE /
+  ALL-IN), and the winner's best five cards light up at showdown.
+  Short synthesized sound effects (deal, card flip, chips, win) play
+  along; Y toggles them on/off.
 
 ## Controls
 
@@ -37,6 +45,7 @@ apply. Defaults:
 | D-pad | Arrows / W A S D | Move focus between actions |
 | A | Space / Enter / K | Confirm the focused action |
 | B | Backspace / J | Back (close the raise menu) |
+| Y | Gamepad Y | Toggle sound on/off (default on) |
 
 The mouse and a gamepad work too.
 
@@ -84,10 +93,14 @@ libgl1-mesa-dev` plus `cmake` and a C compiler).
   evaluator, Monte Carlo equity, the AI, and the heads-up state
   machine. No raylib dependency; fully tested on desktop.
 - `app/` — the raylib + rayui front end (binary `poker`): the felt
-  table, cards, action buttons, AI pacing and the showdown pause.
+  table, cards, action buttons, AI pacing, the table animations and
+  the sound effects (the WAVs in `app/assets/` are synthesized by
+  `scripts/make_sfx.py`, embedded in the binary, and played through
+  raylib's audio device; if no audio device opens, the game just
+  runs silently).
 - `scripts/` — `dev.sh` plus the Gizlet OS packaging integration
   (`package.sh`, `pack.py`, `zig-cc`), adapted from the gizlet-dev
-  skill's launcher sample (MIT).
+  skill's launcher sample (MIT), and `make_sfx.py`.
 - `gizlet.toml` — Store/device metadata (id
   `io.gizlet.cyrus07424.poker`).
 - `store/icon.png` — the 512×512 Store icon, drawn with Python/PIL
