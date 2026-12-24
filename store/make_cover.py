@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the Store cover for Poker (1920x1080, 16:9) with PIL only.
+"""Draw the Store cover for Heads-Up Poker (1920x1080, 16:9) with PIL only.
 
 Original art, no external assets. Matches the icon's look: deep green
 felt, an ace of spades and king of hearts fanned in the centre, and
@@ -106,15 +106,15 @@ d.ellipse([1180, 830, 1420, 1070], fill=RED + (255,), outline=(255, 255, 255, 25
 d.ellipse([1240, 890, 1360, 1010], outline=(255, 255, 255, 255), width=8)
 
 # --- title ---
-title = "POKER"
-tf = font(BOLD, 215)
+title = "HEADS-UP POKER"
+tf = font(BOLD, 128)
 tw = d.textlength(title, font=tf)
-d.text((W / 2 - tw / 2 + 6, 66), title, font=tf, fill=(0, 0, 0, 130))
-d.text((W / 2 - tw / 2, 60), title, font=tf, fill=(255, 255, 255, 255))
-sub = "H E A D S - U P   T E X A S   H O L D ' E M"
+d.text((W / 2 - tw / 2 + 5, 76), title, font=tf, fill=(0, 0, 0, 130))
+d.text((W / 2 - tw / 2, 71), title, font=tf, fill=(255, 255, 255, 255))
+sub = "T E X A S   H O L D ' E M   \u00b7   1   V S   1   A I"
 sf = font(BOLD, 54)
 sw = d.textlength(sub, font=sf)
-d.text((W / 2 - sw / 2, 300), sub, font=sf, fill=GOLD + (255,))
+d.text((W / 2 - sw / 2, 232), sub, font=sf, fill=GOLD + (255,))
 
 img = img.convert("RGB")
 img.save("store/cover.png")

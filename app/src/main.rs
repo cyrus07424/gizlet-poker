@@ -1,4 +1,4 @@
-//! Poker for Gizlet OS: heads-up Texas Hold'em against one AI.
+//! Heads-Up Poker for Gizlet OS: Texas Hold'em against one AI.
 //!
 //! The app is a thin rayui shell over `poker-core`: the felt table is
 //! one custom-drawn element (cards, board, pot), the actions are
@@ -902,7 +902,7 @@ impl App for PokerApp {
             draw_table(p, rect, &snap);
         })
         .fill();
-        page("Poker")
+        page("Heads-Up Poker")
             .body(
                 column([
                     table,
@@ -1010,7 +1010,7 @@ impl App for PokerApp {
     }
 
     fn title(&self) -> String {
-        "Poker".into()
+        "Heads-Up Poker".into()
     }
 
     fn seed_text(&self) -> Vec<String> {

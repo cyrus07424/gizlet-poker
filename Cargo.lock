@@ -119,7 +119,7 @@ dependencies = [
 
 [[package]]
 name = "gizlet-poker"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "poker-core",
  "raylib-sys",

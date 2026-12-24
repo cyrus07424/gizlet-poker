@@ -1,4 +1,4 @@
-# Poker — heads-up Texas Hold'em for Gizlet OS
+# Heads-Up Poker — Texas Hold'em for Gizlet OS
 
 A 1 vs 1 Texas Hold'em game against one AI opponent, built with Rust,
 [raylib](https://www.raylib.com/) and [rayui](https://github.com/gizlet/rayui)
@@ -39,6 +39,9 @@ and when either stack drops below the big blind it is topped back up to
 
 ## Version notes
 
+- **0.1.3** — renamed from "Poker" to "Heads-Up Poker" (the package
+  id is unchanged, so existing installs update in place). No gameplay
+  changes.
 - **0.1.2** — win-rate badges: your equity against a random hand
   on every street while a hand is live, and both seats' equity
   against the actual hands at showdown, tracking each staged

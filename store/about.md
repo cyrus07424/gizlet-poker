@@ -1,7 +1,7 @@
-# Poker — Heads-Up Texas Hold'em
+# Heads-Up Poker — Texas Hold'em
 
-Launch it and you are already seated. Poker is a 1 vs 1 No-Limit
-Texas Hold'em game against a single AI opponent: no menus, no name
+Launch it and you are already seated. Heads-Up Poker is a 1 vs 1
+No-Limit Texas Hold'em game against a single AI opponent: no menus, no name
 entry, no lobby. The first hand is dealt the moment the game starts,
 and the next one follows automatically.
 
@@ -48,8 +48,8 @@ and the next one follows automatically.
 
 ## Credits
 
-Written in Rust with raylib and rayui for Gizlet OS. Poker is a port
-of the author's web poker game, reduced to its heads-up essence.
+Written in Rust with raylib and rayui for Gizlet OS. Heads-Up Poker
+is a port of the author's web poker game, reduced to its heads-up essence.
 MIT licensed; the icon and cover art are drawn programmatically
 with Python/PIL, and the sound effects are synthesized in code — no
 third-party assets.

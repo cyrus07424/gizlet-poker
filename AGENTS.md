@@ -1,6 +1,6 @@
-# Poker
+# Heads-Up Poker
 
-Heads-up Texas Hold'em for Gizlet OS: Rust + raylib + rayui, with the game logic in the `poker-core` library crate. Setup, controls, and key files are in [README.md](README.md).
+Texas Hold'em for Gizlet OS: Rust + raylib + rayui, with the game logic in the `poker-core` library crate. Setup, controls, and key files are in [README.md](README.md).
 
 ## Commands
 
