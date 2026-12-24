@@ -1,0 +1,7 @@
+/target
+/dist
+*.gzl
+*.gzla
+.DS_Store
+.idea/
+.vscode/

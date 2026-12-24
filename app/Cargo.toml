@@ -1,0 +1,21 @@
+[package]
+name = "gizlet-poker"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+poker-core = { path = "../poker-core" }
+rayui = { git = "https://github.com/gizlet/rayui", tag = "v0.4.1" }
+raylib-sys = "6"
+
+[features]
+# The handheld build links Gizlet runtime 1's raylib and reads the
+# controls from evdev (both through rayui's own gizlet-os feature).
+gizlet-os = ["rayui/gizlet-os"]
+
+[[bin]]
+name = "poker"
+path = "src/main.rs"
+test = false

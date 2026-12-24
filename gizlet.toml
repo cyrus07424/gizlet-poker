@@ -1,0 +1,29 @@
+id = "io.gizlet.cyrus07424.poker"
+name = "Poker"
+version = "0.1.0"
+kind = "app"
+category = "game"
+subcategories = ["strategy"]
+description = "Heads-up Texas Hold'em against one AI opponent. You are seated the moment it starts: no menus, no setup, and busted stacks are topped back up automatically."
+descriptions = { ja = "AIと1対1で対戦するテキサスホールデム。起動したら即着席、設定やメニューはなし。チップが尽きても自動でリバイされるので、ずっと遊べます。" }
+color = "#1E6B34"
+license = "MIT"
+runtime = 1
+icon = "store/icon.png"
+
+[[controls]]
+button = "dpad"
+action = "Move focus"
+
+[[controls]]
+button = "a"
+action = "Confirm / act"
+
+[[controls]]
+button = "b"
+action = "Back"
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+entry = "bin/poker"
