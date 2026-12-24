@@ -19,6 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use poker_core::bot::{BotDecision, PokerBot};
 use poker_core::cards::{display_rank, is_red, Card};
+use poker_core::equity::{equity_vs_hand, equity_vs_random};
 use poker_core::evaluator::{best_five_cards, category_name_en, category_name_ja, current_hand_category};
 use poker_core::game::{Action, ActionEvent, ActionKind, Game, Street, AI, BIG_BLIND, HUMAN, SMALL_BLIND};
 use raylib_sys::Color;
@@ -77,6 +78,9 @@ struct Texts {
     sound_on: &'static str,
     sound_off: &'static str,
     sound_hint: &'static str,
+    /// Win-rate badge label ("Win 62%" / "勝率 62%"), as in the web
+    /// version.
+    win: &'static str,
 }
 
 const EN: Texts = Texts {
@@ -108,6 +112,7 @@ const EN: Texts = Texts {
     sound_on: "Sound: on",
     sound_off: "Sound: off",
     sound_hint: "Sound on/off",
+    win: "Win",
 };
 
 const JA: Texts = Texts {
@@ -139,6 +144,7 @@ const JA: Texts = Texts {
     sound_on: "サウンド: オン",
     sound_off: "サウンド: オフ",
     sound_hint: "サウンド オン/オフ",
+    win: "勝率",
 };
 
 // ---------------------------------------------------------------------------
@@ -158,6 +164,14 @@ const RUNOUT_FIRST: f64 = 0.9;
 const RUNOUT_STEP: f64 = 1.4;
 /// How long a seat action label stays up.
 const LABEL_DUR: f64 = 1.5;
+/// Monte Carlo budgets for the equity badges. Measured in release
+/// on a desktop: the live badge (6000 samples vs a random hand,
+/// preflop is the worst case) takes ~2 ms and a full set of
+/// showdown stages ~10 ms, so both stay far inside one frame even
+/// allowing for the handheld's slower CPU. The samplers are seeded
+/// from the cards, so a street's number never jitters.
+const LIVE_EQ_SAMPLES: usize = 6000;
+const SHOWDOWN_EQ_SAMPLES: usize = 4000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Anchor {
@@ -214,6 +228,14 @@ struct Fx {
     flight_seq: u32,
     /// Sound effects queued for absolute times, fired by tick().
     sounds: Vec<(f64, SfxKind)>,
+    /// The player's equity against a random hand, for the live
+    /// badge. Recomputed only when a hand starts or the board grows.
+    live_eq: Option<f64>,
+    /// Showdown equities against the actual hands, indexed by how
+    /// many board cards are visible (0..=5): (player, AI). Filled in
+    /// for every stage of a staged runout, so the badges track each
+    /// card as it lands.
+    showdown_eq: [Option<(f64, f64)>; 6],
 }
 
 impl Fx {
@@ -496,6 +518,10 @@ impl PokerApp {
             if let Some(ev) = last_action {
                 self.prev.last_action_id = ev.id;
             }
+            // The live win-rate badge starts with the preflop number.
+            if let Some(hp) = players[HUMAN] {
+                self.fx.live_eq = Some(equity_vs_random(&hp.hole, &[], LIVE_EQ_SAMPLES));
+            }
         }
 
         // 2. A new action event (including the one that ended the hand).
@@ -526,11 +552,18 @@ impl PokerApp {
             }
         }
 
-        // 3. Board growth mid-hand: flip the new cards in, staggered.
+        // 3. Board growth mid-hand: flip the new cards in, staggered,
+        // and refresh the live badge for the new street.
         if in_progress && board_len > self.prev.board_len {
             self.fx.queue_snd(SfxKind::Deal, now);
             for i in self.prev.board_len..board_len {
                 self.fx.board_reveal[i] = Some(now + (i - self.prev.board_len) as f64 * 0.12);
+            }
+            if let Some(hp) = players[HUMAN] {
+                if !hp.folded {
+                    self.fx.live_eq =
+                        Some(equity_vs_random(&hp.hole, &board, LIVE_EQ_SAMPLES));
+                }
             }
         }
 
@@ -546,8 +579,25 @@ impl PokerApp {
                 0
             };
             self.fx.end_pot = self.prev.pot + final_chip_amount;
+            // The live badge's job is done; at showdown the two
+            // vs-actual badges below take over.
+            self.fx.live_eq = None;
             let mut banner_at = now + 0.35;
             if result.showdown {
+                // Equities against the actual hands, one entry per
+                // visible board count, so the badges update as each
+                // staged runout card lands (and at the final board).
+                if let (Some(hp), Some(ap)) = (players[HUMAN], players[AI]) {
+                    for k in from..=board_len {
+                        let eq = equity_vs_hand(
+                            &hp.hole,
+                            &ap.hole,
+                            &board[..k],
+                            SHOWDOWN_EQ_SAMPLES,
+                        );
+                        self.fx.showdown_eq[k] = Some((eq, 1.0 - eq));
+                    }
+                }
                 self.fx.ai_reveal_at = Some(now + 0.15);
                 self.fx.queue_snd(SfxKind::Flip, now + 0.15);
                 if from < board_len {
@@ -702,6 +752,7 @@ impl PokerApp {
             ai_label: t.ai.to_string(),
             you_label: t.you.to_string(),
             pot_label: t.pot.to_string(),
+            win_label: t.win.to_string(),
             dealer_label: t.dealer.to_string(),
             fx: self.fx.clone(),
             corner_label: format!(
@@ -969,7 +1020,7 @@ impl App for PokerApp {
                 t.ai, t.you, t.pot, t.hand, t.fold, t.check, t.call, t.raise, t.min, t.pot_raise,
                 t.all_in, t.cancel, t.ai_thinking, t.you_win, t.ai_wins, t.split_pot, t.ai_folded,
                 t.you_folded, t.rebuy, t.fold_l, t.check_l, t.call_l, t.raise_l, t.all_in_l,
-                t.sound_on, t.sound_off, t.sound_hint,
+                t.sound_on, t.sound_off, t.sound_hint, t.win,
             ] {
                 seeds.push(s.to_string());
             }
@@ -1021,6 +1072,7 @@ struct TableView {
     ai_label: String,
     you_label: String,
     pot_label: String,
+    win_label: String,
     dealer_label: String,
     fx: Fx,
     corner_label: String,
@@ -1169,6 +1221,32 @@ fn hash01(seed: u32) -> f32 {
     x = x.wrapping_mul(0x85eb_ca6b);
     x ^= x >> 13;
     (x % 1000) as f32 / 1000.0
+}
+
+/// A win-rate badge pill ("Win 62%" / "勝率 62%"), tinted green
+/// when ahead, red when behind, plain paper in between — the same
+/// integer-percent style as the web version's equity badges.
+fn draw_equity_badge(p: &mut Painter, cx: f32, cy: f32, label: &str, eq: f64) {
+    let pct = (eq * 100.0).round() as i32;
+    let text = format!("{label} {pct}%");
+    let color = if eq > 0.55 {
+        Color { r: 120, g: 230, b: 150, a: 255 }
+    } else if eq < 0.45 {
+        Color { r: 245, g: 130, b: 120, a: 255 }
+    } else {
+        PAPER
+    };
+    let w = p.measure(&text, 22.0, Weight::Bold) + 30.0;
+    let h = 38.0f32;
+    p.rect(
+        cx - w / 2.0,
+        cy - h / 2.0,
+        w,
+        h,
+        11.0,
+        Color { r: 10, g: 12, b: 10, a: 205 },
+    );
+    p.text_center(&text, cx, cy, 22.0, Weight::Bold, color);
 }
 
 fn draw_chip(p: &mut Painter, cx: f32, cy: f32, r: f32, color: Color, alpha: u8) {
@@ -1378,6 +1456,35 @@ fn draw_table(p: &mut Painter, rect: Rect, v: &TableView) {
         format!("{}   {}   {}", v.you_label, v.player_stack, v.strength)
     };
     p.text_center(&label, cx, pl_y + card_h + h * 0.052, 26.0, Weight::Bold, PAPER);
+
+    // --- Equity badges ---
+    // While the hand is live only the player's badge shows, computed
+    // against a random hand (the AI's cards stay hidden). At
+    // showdown both seats get a badge against the actual hands,
+    // keyed by how many board cards have landed so far, so a staged
+    // runout updates them card by card.
+    let visible_board = (0..5)
+        .filter(|&i| i < v.board.len() && v.fx.board_reveal[i].map_or(true, |t0| now >= t0))
+        .count();
+    let (player_eq, ai_eq): (Option<f64>, Option<f64>) = if v.in_progress {
+        (v.fx.live_eq, None)
+    } else if v.ai_revealed {
+        match v.fx.showdown_eq[visible_board] {
+            Some((h, a)) => (Some(h), Some(a)),
+            None => (None, None),
+        }
+    } else {
+        (None, None)
+    };
+    // Right of the cards: the left side belongs to the pot pile,
+    // and the offset clears the dealer button when it sits there.
+    let badge_x = cx + pair_w / 2.0 + 102.0;
+    if let Some(eq) = player_eq {
+        draw_equity_badge(p, badge_x, pl_y + card_h / 2.0, &v.win_label, eq);
+    }
+    if let Some(eq) = ai_eq {
+        draw_equity_badge(p, badge_x, ai_y + card_h / 2.0, &v.win_label, eq);
+    }
 
     // --- Chip flights ---
     for f in &v.fx.flights {
